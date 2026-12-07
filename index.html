@@ -1,0 +1,195 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Dialogue au magasin</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
+<style>
+/* Layout: title + one-line instruction, a single column of draggable lines, a big "Terminé" button under the list. */
+:root {
+  --bg: #fff8ee; --card: #ffffff; --ink: #2b2140; --muted: #7a6f8f; --line: #cfc6e0;
+  --accent: #14827a; --accent-ink: #ffffff;
+  --ok: #1f9d55; --ok-bg: #d8f3e3; --bad: #d93a3a; --bad-bg: #fbdcdc;
+  --focus: #1b6ef3;
+  --font: "Fredoka", "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1d1730; --card: #2a2145; --ink: #fdf3e4; --muted: #b3a8cc; --line: #4b3f6e;
+    --ok: #46c27f; --ok-bg: #1d4a33; --bad: #ff7676; --bad-bg: #5a2530; --focus: #8bb8ff; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1d1730; --card: #2a2145; --ink: #fdf3e4; --muted: #b3a8cc; --line: #4b3f6e;
+  --ok: #46c27f; --ok-bg: #1d4a33; --bad: #ff7676; --bad-bg: #5a2530; --focus: #8bb8ff; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font); min-height: 100%;
+  padding-block: 18px 32px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+main { max-width: 560px; margin-inline: auto; display: flex; flex-direction: column; gap: 14px; }
+h1 { font-weight: 600; font-size: 1.7rem; margin: 0; text-wrap: balance; }
+.hint { margin: 0; color: var(--muted); font-size: 1.1rem; font-weight: 500; }
+#list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.row {
+  display: flex; align-items: center; gap: 4px; background: var(--card); border: 3px solid var(--line);
+  border-radius: 18px; min-height: 68px; position: relative; user-select: none; -webkit-user-select: none;
+}
+.row.drag { z-index: 5; box-shadow: 0 12px 28px rgba(0,0,0,.28); border-color: var(--accent); }
+.row.ok { border-color: var(--ok); background: var(--ok-bg); }
+.row.bad { border-color: var(--bad); background: var(--bad-bg); }
+.grip {
+  flex: none; width: 60px; align-self: stretch; display: grid; place-items: center; cursor: grab;
+  touch-action: none; -webkit-touch-callout: none; color: var(--muted); border-radius: 14px 0 0 14px;
+}
+.grip svg { width: 28px; height: 28px; }
+.txt { flex: 1; min-width: 0; font-size: clamp(1.15rem, 4.6vw, 1.4rem); line-height: 1.25; padding-block: 12px; font-weight: 500; overflow-wrap: anywhere; }
+.mark { flex: none; width: 30px; font-weight: 600; font-size: 1.6rem; text-align: center; }
+.row.ok .mark { color: var(--ok); } .row.bad .mark { color: var(--bad); }
+.say { flex: none; width: 56px; height: 56px; margin-right: 6px; border: 0; border-radius: 50%; background: transparent; color: var(--accent); cursor: pointer; display: grid; place-items: center; }
+.say svg { width: 28px; height: 28px; }
+.say:focus-visible, .grip:focus-visible, .go:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+.go {
+  min-height: 64px; border: 0; border-radius: 18px; font: inherit; font-weight: 600; font-size: 1.4rem; cursor: pointer;
+  background: var(--accent); color: var(--accent-ink); box-shadow: 0 6px 0 rgba(0,0,0,.2);
+}
+.go:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0,0,0,.2); }
+.msg { margin: 0; font-weight: 600; font-size: 1.25rem; text-align: center; min-height: 1.4em; }
+.msg.win { background: var(--ok-bg); color: var(--ok); border: 3px solid var(--ok); border-radius: 18px; padding: 16px; font-size: 1.6rem; }
+@media (prefers-reduced-motion: reduce) { .go:active { transform: none; } }
+</style>
+
+<main>
+  <h1>Au magasin</h1>
+  <p class="hint">Mets le dialogue dans l’ordre. La première phrase est en haut.</p>
+  <ol id="list" aria-label="Phrases du dialogue"></ol>
+  <button class="go" id="done" type="button">Terminé</button>
+  <p class="msg" id="msg" aria-live="polite"></p>
+</main>
+
+<script>
+(function () {
+  var LINES = ["Bonjour, je peux vous aider ?", "Bonjour, je cherche un t-shirt, s’il vous plaît.", "De quelle couleur ?", "Blanc ou bleu.", "Voici un t-shirt blanc. Il vous plaît ?", "Non, il est trop petit. Vous avez une taille plus grande ?", "Oui, voici la taille L.", "Parfait. Combien ça coûte ?", "Il coûte 15 francs.", "D’accord, je le prends. Je peux payer par carte ?", "Non, désolée, nous ne prenons pas la carte. Seulement en espèces.", "Pas de problème. Voilà 20 francs.", "Merci. Je vous rends 5 francs. Voilà votre monnaie et votre ticket.", "Merci, bonne journée !"];
+  var list = document.getElementById('list'), msg = document.getElementById('msg'), done = document.getElementById('done');
+  var GAP = 10;
+  var GRIP = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/></svg>';
+  var SPK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
+
+  var synth = window.speechSynthesis, voice = null;
+  function pickVoice() {
+    if (!synth) return;
+    var v = synth.getVoices() || [];
+    voice = v.filter(function (x) { return /^fr[-_]FR/i.test(x.lang); })[0] || v.filter(function (x) { return /^fr/i.test(x.lang); })[0] || null;
+  }
+  if (synth) { pickVoice(); if (synth.addEventListener) synth.addEventListener('voiceschanged', pickVoice); }
+  function speak(text) {
+    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return;
+    try {
+      synth.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = (voice && voice.lang) || 'fr-FR'; if (voice) u.voice = voice; u.rate = 0.8;
+      synth.speak(u);
+    } catch (e) {}
+  }
+
+  function shuffle(a) {
+    var r;
+    do {
+      r = a.slice();
+      for (var i = r.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = r[i]; r[i] = r[j]; r[j] = t; }
+    } while (r.every(function (x, i) { return x === a[i]; }) || r[0] === a[0]);
+    return r;
+  }
+  function makeRow(text) {
+    var li = document.createElement('li');
+    li.className = 'row'; li.setAttribute('data-text', text);
+    li.innerHTML = '<div class="grip" role="button" tabindex="0" aria-label="Déplacer la phrase">' + GRIP + '</div>' +
+      '<div class="txt"></div><span class="mark" aria-hidden="true"></span>' +
+      '<button class="say" type="button" aria-label="Écouter la phrase">' + SPK + '</button>';
+    li.querySelector('.txt').textContent = text;
+    li.querySelector('.say').addEventListener('click', function () { speak(text); });
+    attachDrag(li, li.querySelector('.grip'));
+    return li;
+  }
+  function build() {
+    list.innerHTML = '';
+    shuffle(LINES).forEach(function (t) { list.appendChild(makeRow(t)); });
+    msg.textContent = ''; msg.className = 'msg'; done.textContent = 'Terminé';
+  }
+
+  var drag = null, startPageY = 0, lastY = 0, raf = 0;
+  function clearResults() {
+    Array.prototype.forEach.call(list.children, function (r) { r.classList.remove('ok', 'bad'); r.querySelector('.mark').textContent = ''; });
+    msg.textContent = ''; msg.className = 'msg';
+  }
+  function update() {
+    if (!drag) return;
+    drag.style.transform = 'translateY(' + (lastY + window.scrollY - startPageY) + 'px)';
+    var moved = true, guard = 0;
+    while (moved && guard++ < 30) {
+      moved = false;
+      var r = drag.getBoundingClientRect(), cy = r.top + r.height / 2;
+      var prev = drag.previousElementSibling, next = drag.nextElementSibling;
+      if (prev) {
+        var pr = prev.getBoundingClientRect();
+        if (cy < pr.top + pr.height / 2) {
+          list.insertBefore(prev, drag.nextSibling); startPageY -= (pr.height + GAP);
+          drag.style.transform = 'translateY(' + (lastY + window.scrollY - startPageY) + 'px)'; moved = true; continue;
+        }
+      }
+      if (next) {
+        var nr = next.getBoundingClientRect();
+        if (cy > nr.top + nr.height / 2) {
+          list.insertBefore(next, drag); startPageY += (nr.height + GAP);
+          drag.style.transform = 'translateY(' + (lastY + window.scrollY - startPageY) + 'px)'; moved = true;
+        }
+      }
+    }
+  }
+  function tick() {
+    if (!drag) return;
+    if (lastY < 90) window.scrollBy(0, -14); else if (lastY > window.innerHeight - 90) window.scrollBy(0, 14);
+    update(); raf = requestAnimationFrame(tick);
+  }
+  function attachDrag(li, grip) {
+    grip.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      try { grip.setPointerCapture(e.pointerId); } catch (x) {}
+      drag = li; lastY = e.clientY; startPageY = e.clientY + window.scrollY;
+      li.classList.add('drag'); clearResults();
+      cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
+    });
+    grip.addEventListener('pointermove', function (e) { if (drag === li) { lastY = e.clientY; update(); } });
+    var end = function () { if (drag === li) { cancelAnimationFrame(raf); li.style.transform = ''; li.classList.remove('drag'); drag = null; } };
+    grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end); grip.addEventListener('lostpointercapture', end);
+    grip.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowUp' && li.previousElementSibling) { list.insertBefore(li, li.previousElementSibling); e.preventDefault(); clearResults(); grip.focus(); }
+      else if (e.key === 'ArrowDown' && li.nextElementSibling) { list.insertBefore(li.nextElementSibling, li); e.preventDefault(); clearResults(); grip.focus(); }
+    });
+  }
+
+  done.addEventListener('click', function () {
+    if (msg.classList.contains('win')) { build(); return; }
+    var rows = Array.prototype.slice.call(list.children), good = 0;
+    rows.forEach(function (r, i) {
+      var ok = r.getAttribute('data-text') === LINES[i];
+      r.classList.remove('ok', 'bad'); r.classList.add(ok ? 'ok' : 'bad');
+      r.querySelector('.mark').textContent = ok ? '✓' : '✗';
+      if (ok) good++;
+    });
+    if (good === LINES.length) {
+      msg.className = 'msg win'; msg.textContent = 'Bravo ! Tout est juste !'; done.textContent = 'Recommencer';
+    } else {
+      msg.className = 'msg'; msg.textContent = good + ' / ' + LINES.length + ' phrases justes. Essaie encore !';
+    }
+  });
+
+  build();
+})();
+</script>
+
+</body></html>
